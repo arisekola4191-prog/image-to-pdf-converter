@@ -1,0 +1,251 @@
+// index.js
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import App from "./App";
+import PaymentSuccess from "./PaymentSuccess";
+import "./styles.css"; // Added global styles
+
+ReactDOM.createRoot(document.getElementById("root")).render(
+  <BrowserRouter>
+    <Routes>
+      <Route path="/" element={<App />} />
+      <Route path="/payment-success" element={<PaymentSuccess />} />
+    </Routes>
+  </BrowserRouter>
+);
+// App.js
+import React, { useState } from "react";
+import jsPDF from "jspdf";
+
+const PAYSTACK_LINK = "https://paystack.shop/pay/hfumkd7052";
+
+const compressImage = (src, maxWidth = 1200, quality = 0.6) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxWidth / img.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.src = src;
+  });
+
+export default function App() {
+  const [images, setImages] = useState([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const hasPaid = localStorage.getItem("hasPaid") === "true";
+
+  const uploadImages = (e) => {
+    const files = Array.from(e.target.files);
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => setImages((prev) => [...prev, ev.target.result]);
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const generatePDF = async () => {
+    if (!images.length) return;
+    setIsProcessing(true);
+
+    const pdf = new jsPDF("p", "mm", "a4");
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 15;
+    const cellHeight = 120;
+
+    let y = margin;
+
+    for (let src of images) {
+      const compressed = await compressImage(src, 1200, 0.6);
+      const img = new Image();
+      img.src = compressed;
+      await new Promise((r) => (img.onload = r));
+
+      const ratio = Math.min((pageWidth - margin * 2) / img.width, cellHeight / img.height);
+      const w = img.width * ratio;
+      const h = img.height * ratio;
+
+      pdf.addImage(compressed, "JPEG", (pageWidth - w) / 2, y, w, h, undefined, "FAST");
+
+      y += h + margin;
+      if (y + h > pageHeight - margin) {
+        pdf.addPage();
+        y = margin;
+      }
+    }
+
+    pdf.save("compressed-images.pdf");
+    localStorage.removeItem("hasPaid");
+    setIsProcessing(false);
+  };
+
+  return (
+    <div className="container">
+      <header>
+        <h1>🖼️ Image to PDF Converter</h1>
+        <p>Upload your images and convert them to a PDF under 1MB.</p>
+      </header>
+
+      <main>
+        <input type="file" multiple accept="image/*" onChange={uploadImages} className="file-input" />
+
+        <button
+          className="btn"
+          onClick={() => {
+            if (!hasPaid) {
+              window.open(PAYSTACK_LINK, "_blank");
+              return;
+            }
+            generatePDF();
+          }}
+          disabled={isProcessing}
+        >
+          {hasPaid ? (isProcessing ? "Generating PDF..." : "Generate PDF") : "Pay to Unlock PDF"}
+        </button>
+
+        {!hasPaid && <p className="info-text">One-time payment required to unlock PDF download.</p>}
+
+        {images.length > 0 && (
+          <div className="preview">
+            {images.map((img, idx) => (
+              <img key={idx} src={img} alt={`preview-${idx}`} />
+            ))}
+          </div>
+        )}
+      </main>
+
+      <footer>
+        <p>&copy; 2026 Mubarak Adewale. All rights reserved.</p>
+      </footer>
+    </div>
+  );
+}
+// PaymentSuccess.js
+import React, { useEffect } from "react";
+
+export default function PaymentSuccess() {
+  useEffect(() => {
+    localStorage.setItem("hasPaid", "true");
+  }, []);
+
+  return (
+    <div className="payment-success">
+      <div className="card">
+        <h2>Payment Successful 🎉</h2>
+        <p>Your one-time access is now unlocked.</p>
+        <button onClick={() => (window.location.href = "/")} className="btn">
+          Continue to Tool
+        </button>
+      </div>
+    </div>
+  );
+}
+/* styles.css - Global styling */
+body {
+  font-family: 'Inter', sans-serif;
+  margin: 0;
+  padding: 0;
+  background: #f7f8fa;
+  color: #333;
+}
+
+.container {
+  max-width: 700px;
+  margin: auto;
+  padding: 20px;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+header h1 {
+  margin-bottom: 10px;
+  color: #2563eb;
+}
+
+.file-input {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+  margin-bottom: 15px;
+  transition: 0.3s;
+}
+
+.btn:hover {
+  background: #1e40af;
+}
+
+.info-text {
+  text-align: center;
+  color: #666;
+  margin-top: -10px;
+  margin-bottom: 20px;
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  justify-content: center;
+}
+
+.preview img {
+  width: 100px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+}
+
+footer {
+  text-align: center;
+  margin-top: 40px;
+  font-size: 14px;
+  color: #888;
+}
+
+/* Payment Success Page */
+.payment-success {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.payment-success .card {
+  background: #fff;
+  padding: 40px;
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+}
+
+.payment-success h2 {
+  color: green;
+  margin-bottom: 15px;
+}
